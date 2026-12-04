@@ -30,6 +30,12 @@ pipeline {
     }
 
     stages {
+
+            stage('Check Docker') {
+        steps {
+            sh 'docker --version'
+        }
+    }
         stage('Validate parameters') {
             steps {
                 script {
