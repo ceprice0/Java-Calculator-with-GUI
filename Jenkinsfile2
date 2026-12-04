@@ -34,11 +34,6 @@ pipeline {
         stage('Validate parameters') {
             steps {
                 script {
-                    def controlHost = env.EC2_HOST?.trim()
-
-                    if (!controlHost || !(controlHost ==~ /[A-Za-z0-9][A-Za-z0-9.-]*/)) {
-                        error('EC2_HOST must be the current public IPv4 address or DNS name of webserver2.')
-                    }
 
                     def isPrivateIpv4 = { String address ->
                         def octets = address.split(/\./, -1)
@@ -58,11 +53,11 @@ pipeline {
                                (values[0] == 192 && values[1] == 168)
                     }
 
-                    if (!isPrivateIpv4(params.WEBSERVER3_PRIVATE_IP?.trim() ?: '')) {
+                    if (!isPrivateIpv4(params.WEBSERVER3_PRIVATE_IP.trim())) {
                         error('WEBSERVER3_PRIVATE_IP must be a private IPv4 address.')
                     }
 
-                    if (!isPrivateIpv4(params.WEBSERVER4_PRIVATE_IP?.trim() ?: '')) {
+                    if (!isPrivateIpv4(params.WEBSERVER4_PRIVATE_IP.trim())) {
                         error('WEBSERVER4_PRIVATE_IP must be a private IPv4 address.')
                     }
 
@@ -78,37 +73,6 @@ pipeline {
             steps {
                 dir('ci-source') {
                     checkout scm
-                }
-            }
-        }
-
-        stage('Build Docker Image') {
-            steps {
-                dir('ci-source') {
-                    sh '''
-                        docker build \
-                          -t ${IMAGE_REPO}:${IMAGE_TAG} .
-                    '''
-                }
-            }
-        }
-
-        stage('Push Docker Image') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_PASS'
-                    )
-                ]) {
-                    sh '''
-                        echo "$DOCKER_PASS" | docker login \
-                          -u "$DOCKER_USER" \
-                          --password-stdin
-
-                        docker push ${IMAGE_REPO}:${IMAGE_TAG}
-                    '''
                 }
             }
         }
@@ -171,6 +135,7 @@ webserver4 ansible_host=${params.WEBSERVER4_PRIVATE_IP.trim()} ansible_user=ec2-
 
                         ssh -A -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" \
                             "IMAGE_REPO='$IMAGE_REPO' IMAGE_TAG='$IMAGE_TAG' bash -se" <<'REMOTE'
+
                         set -eu
 
                         test -n "$SSH_AUTH_SOCK"
@@ -190,11 +155,11 @@ REMOTE
 
     post {
         success {
-            echo 'Docker image built, pushed, and deployed successfully.'
+            echo 'Ansible deployment to webserver3 and webserver4 completed successfully.'
         }
 
         failure {
-            echo 'Pipeline failed. Check the Jenkins Console Output.'
+            echo 'Ansible deployment failed. Check the Jenkins Console Output.'
         }
     }
 }
