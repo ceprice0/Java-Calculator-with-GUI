@@ -10,12 +10,12 @@ pipeline {
     parameters {
         string(
             name: 'WEBSERVER3_PRIVATE_IP',
-            defaultValue: '',
+            defaultValue: '172.31.33.101',
             description: 'Current private IPv4 address of webserver3'
         )
         string(
             name: 'WEBSERVER4_PRIVATE_IP',
-            defaultValue: '',
+            defaultValue: '172.31.45.226',
             description: 'Current private IPv4 address of webserver4'
         )
     }
@@ -31,40 +31,43 @@ pipeline {
 
     stages {
 
-            stage('Check Docker') {
-        steps {
-            sh 'docker --version'
-        }
-    }
         stage('Validate parameters') {
             steps {
                 script {
                     def controlHost = env.EC2_HOST?.trim()
+
                     if (!controlHost || !(controlHost ==~ /[A-Za-z0-9][A-Za-z0-9.-]*/)) {
                         error('EC2_HOST must be the current public IPv4 address or DNS name of webserver2.')
                     }
 
                     def isPrivateIpv4 = { String address ->
                         def octets = address.split(/\./, -1)
+
                         if (octets.length != 4 || octets.any { !(it ==~ /\d{1,3}/) }) {
                             return false
                         }
+
                         def values = octets.collect { it.toInteger() }
+
                         if (values.any { it < 0 || it > 255 }) {
                             return false
                         }
+
                         return values[0] == 10 ||
-                            (values[0] == 172 && values[1] >= 16 && values[1] <= 31) ||
-                            (values[0] == 192 && values[1] == 168)
+                               (values[0] == 172 && values[1] >= 16 && values[1] <= 31) ||
+                               (values[0] == 192 && values[1] == 168)
                     }
 
                     if (!isPrivateIpv4(params.WEBSERVER3_PRIVATE_IP?.trim() ?: '')) {
                         error('WEBSERVER3_PRIVATE_IP must be a private IPv4 address.')
                     }
+
                     if (!isPrivateIpv4(params.WEBSERVER4_PRIVATE_IP?.trim() ?: '')) {
                         error('WEBSERVER4_PRIVATE_IP must be a private IPv4 address.')
                     }
-                    if (params.WEBSERVER3_PRIVATE_IP.trim() == params.WEBSERVER4_PRIVATE_IP.trim()) {
+
+                    if (params.WEBSERVER3_PRIVATE_IP.trim() ==
+                        params.WEBSERVER4_PRIVATE_IP.trim()) {
                         error('webserver3 and webserver4 must have different private IP addresses.')
                     }
                 }
@@ -75,6 +78,37 @@ pipeline {
             steps {
                 dir('ci-source') {
                     checkout scm
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                dir('ci-source') {
+                    sh '''
+                        docker build \
+                          -t ${IMAGE_REPO}:${IMAGE_TAG} .
+                    '''
+                }
+            }
+        }
+
+        stage('Push Docker Image') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login \
+                          -u "$DOCKER_USER" \
+                          --password-stdin
+
+                        docker push ${IMAGE_REPO}:${IMAGE_TAG}
+                    '''
                 }
             }
         }
@@ -112,6 +146,7 @@ webserver4 ansible_host=${params.WEBSERVER4_PRIVATE_IP.trim()} ansible_user=ec2-
 """
                     )
                 }
+
                 sshagent(credentials: ['calumcalcaws']) {
                     sh '''
                         set -eu
@@ -139,6 +174,7 @@ webserver4 ansible_host=${params.WEBSERVER4_PRIVATE_IP.trim()} ansible_user=ec2-
                         set -eu
 
                         test -n "$SSH_AUTH_SOCK"
+
                         cd "$HOME/java-calculator-with-gui/ansible"
 
                         "$HOME/ansible-venv/bin/ansible-playbook" \
@@ -154,10 +190,11 @@ REMOTE
 
     post {
         success {
-            echo 'Ansible deployment to webserver3 and webserver4 completed successfully.'
+            echo 'Docker image built, pushed, and deployed successfully.'
         }
+
         failure {
-            echo 'Ansible deployment failed. Check the Jenkins Console Output.'
+            echo 'Pipeline failed. Check the Jenkins Console Output.'
         }
     }
 }
