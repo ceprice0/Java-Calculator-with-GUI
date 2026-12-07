@@ -23,7 +23,7 @@ pipeline {
     environment {
         IMAGE_REPO = 'calum1/java-calculator-with-gui'
         IMAGE_TAG = 'latest'
-        EC2_HOST = '51.21.171.5'
+        EC2_HOST = '13.60.99.85'
         EC2_USER = 'ec2-user'
         CONTAINER_NAME = 'java-calculator-with-gui'
         REMOTE_ANSIBLE_DIR = '/home/ec2-user/java-calculator-with-gui/ansible'
