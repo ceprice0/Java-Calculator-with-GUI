@@ -4,7 +4,7 @@ WORKDIR /workspace
 
 # Cache dependencies first for faster rebuilds.
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
+RUN mvn -B dependency:resolve
 
 # Compile, run the unit tests, and package the jar.
 COPY src ./src
