@@ -27,6 +27,7 @@ pipeline {
         EC2_USER = 'ec2-user'
         CONTAINER_NAME = 'java-calculator-with-gui'
         REMOTE_ANSIBLE_DIR = '/home/ec2-user/java-calculator-with-gui/ansible'
+        
     }
 
     stages {
