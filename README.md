@@ -90,6 +90,61 @@ docker run --rm java-calculator-with-gui            # runs a short demo
 docker run --rm java-calculator-with-gui 6 / 3      # does one calculation
 ```
 
+## Run the calculator API on Kubernetes
+
+The calculator can also run as a small HTTP API. The Kubernetes Deployment starts
+the existing Docker image with `--server`; the Swing GUI and command-line modes
+remain available as before. The API listens on port 8080 and provides:
+
+- `GET /health`
+- `GET /calculate?a=6&op=%2B&b=3` (encode `+` as `%2B`)
+
+Build and publish the image to the repository used in
+`kubernetes/deployment.yaml`. The Jenkins pipeline can do this on push, or run:
+
+```powershell
+mvn -B clean package
+docker build -t calum1/java-calculator-with-gui:latest .
+docker push calum1/java-calculator-with-gui:latest
+```
+
+For a local Docker Desktop cluster, first verify the selected context, then apply
+the Kubernetes resources:
+
+```powershell
+kubectl config current-context
+kubectl get nodes
+kubectl apply -f kubernetes/
+kubectl rollout status deployment/calculator-api --timeout=180s
+kubectl get deployments,pods,services
+```
+
+Forward the Service to localhost (leave this command running):
+
+```powershell
+kubectl port-forward service/calculator-service 8080:8080
+```
+
+In another PowerShell window, test the API:
+
+```powershell
+Invoke-RestMethod "http://localhost:8080/health"
+Invoke-RestMethod "http://localhost:8080/calculate?a=6&op=%2B&b=3"
+```
+
+Scale the API and inspect the Pods:
+
+```powershell
+kubectl scale deployment/calculator-api --replicas=4
+kubectl rollout status deployment/calculator-api --timeout=180s
+kubectl get pods -l app=calculator-api -o wide
+```
+
+The Service keeps the same address while Kubernetes replaces or scales Pods.
+The NodePort Service is also available for cluster-node access, but port
+forwarding is the reliable local-development path. Use only a cluster you are
+authorized to manage.
+
 ## CI pipeline (Jenkins)
 
 The `Jenkinsfile` defines these stages: Checkout -> Build -> Unit Tests ->

@@ -1,6 +1,7 @@
 package cal;
 import java.awt.*; 
 import java.awt.event.*; 
+import java.io.IOException;
 import javax.swing.JFrame;
 import javax.swing.JButton;
 import javax.swing.JTextField;
@@ -303,7 +304,12 @@ public class Calculator extends JFrame implements ActionListener{
 
 	}
 
-	public static void main(String args[]){
+	public static void main(String args[]) throws IOException {
+		if (args.length == 1 && "--server".equals(args[0])) {
+			CalculatorHttpServer.start();
+			return;
+		}
+
 		if (args.length > 0 || GraphicsEnvironment.isHeadless()) {
 			CalculatorCli.run(args);
 		} else {
