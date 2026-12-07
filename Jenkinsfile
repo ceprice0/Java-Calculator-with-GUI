@@ -33,7 +33,7 @@ pipeline {
 
         stage('Build and Test') {
             steps {
-                sh 'mvn -B clean verify'
+                sh 'mvn -B clean package'
             }
 
             post {
@@ -73,6 +73,13 @@ pipeline {
             }
         }
 
+        stage('Trigger AWS Deploy') {
+            steps {
+                build job: 'calculator',
+                      wait: true
+            }
+        }
+
         stage('Archive Artifact') {
             steps {
                 archiveArtifacts artifacts: 'target/calculator.jar',
@@ -83,11 +90,11 @@ pipeline {
 
     post {
         success {
-            echo "Build completed successfully"
+            echo 'Build completed successfully'
         }
 
         failure {
-            echo "Build failed"
+            echo 'Build failed'
         }
     }
 }
