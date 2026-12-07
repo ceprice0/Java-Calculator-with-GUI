@@ -10,12 +10,12 @@ pipeline {
     parameters {
         string(
             name: 'WEBSERVER3_PRIVATE_IP',
-            defaultValue: '172.31.33.101',
+            defaultValue: '172.31.45.226',
             description: 'Current private IPv4 address of webserver3'
         )
         string(
             name: 'WEBSERVER4_PRIVATE_IP',
-            defaultValue: '172.31.45.226',
+            defaultValue: '172.31.33.101',
             description: 'Current private IPv4 address of webserver4'
         )
     }
