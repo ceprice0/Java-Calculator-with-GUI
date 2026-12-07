@@ -11,6 +11,11 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
+    environment {
+        IMAGE_REPO = 'calum1/java-calculator-with-gui'
+        IMAGE_TAG = 'latest'
+    }
+
     stages {
 
         stage('Checkout Source') {
@@ -30,10 +35,40 @@ pipeline {
             steps {
                 sh 'mvn -B clean verify'
             }
+
             post {
                 always {
                     junit allowEmptyResults: true,
                           testResults: 'target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh '''
+                    docker build \
+                    -t ${IMAGE_REPO}:${IMAGE_TAG} .
+                '''
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    sh '''
+                        echo "$DOCKER_PASS" | docker login \
+                        -u "$DOCKER_USER" \
+                        --password-stdin
+
+                        docker push ${IMAGE_REPO}:${IMAGE_TAG}
+                    '''
                 }
             }
         }
@@ -48,11 +83,11 @@ pipeline {
 
     post {
         success {
-            echo "Build ${BUILD_NUMBER} completed successfully"
+            echo "Build completed successfully"
         }
 
         failure {
-            echo "Build ${BUILD_NUMBER} failed"
+            echo "Build failed"
         }
     }
 }
