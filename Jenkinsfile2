@@ -145,7 +145,7 @@ webserver4 ansible_host=${params.WEBSERVER4_PRIVATE_IP.trim()} ansible_user=ec2-
             }
         }
 
-        stage('Deploy to webserver3 and webserver4') {
+        stage('Deploy to staging (webserver3)') {
             steps {
                 sshagent(credentials: ['calumcalcaws']) {
                     sh '''
@@ -163,7 +163,34 @@ webserver4 ansible_host=${params.WEBSERVER4_PRIVATE_IP.trim()} ansible_user=ec2-
                         "$HOME/ansible-venv/bin/ansible-playbook" \
                             -i inventory.ini deploy.yml \
                             -e "image_repo=$IMAGE_REPO" \
-                            -e "image_tag=$IMAGE_TAG"
+                            -e "image_tag=$IMAGE_TAG" \
+                            --limit webserver3
+REMOTE
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy to production (webserver4)') {
+            steps {
+                sshagent(credentials: ['calumcalcaws']) {
+                    sh '''
+                        set -eu
+
+                        ssh -A -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" \
+                            "IMAGE_REPO='$IMAGE_REPO' IMAGE_TAG='$IMAGE_TAG' bash -se" <<'REMOTE'
+
+                        set -eu
+
+                        test -n "$SSH_AUTH_SOCK"
+
+                        cd "$HOME/java-calculator-with-gui/ansible"
+
+                        "$HOME/ansible-venv/bin/ansible-playbook" \
+                            -i inventory.ini deploy.yml \
+                            -e "image_repo=$IMAGE_REPO" \
+                            -e "image_tag=$IMAGE_TAG" \
+                            --limit webserver4
 REMOTE
                     '''
                 }
@@ -173,7 +200,7 @@ REMOTE
 
     post {
         success {
-            echo 'Ansible deployment to webserver3 and webserver4 completed successfully.'
+            echo 'Deployed to staging (webserver3), then promoted to production (webserver4).'
         }
 
         failure {
