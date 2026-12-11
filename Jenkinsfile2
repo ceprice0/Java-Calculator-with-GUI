@@ -9,6 +9,11 @@ pipeline {
 
     parameters {
         string(
+            name: 'WEBSERVER2_PUBLIC_IP',
+            defaultValue: '13.48.148.84',
+            description: 'Current public IPv4 address of webserver2'
+        )
+        string(
             name: 'WEBSERVER3_PRIVATE_IP',
             defaultValue: '172.31.45.226',
             description: 'Current private IPv4 address of webserver3'
@@ -23,7 +28,7 @@ pipeline {
     environment {
         IMAGE_REPO = 'calum1/java-calculator-with-gui'
         IMAGE_TAG = 'latest'
-        EC2_HOST = '13.60.99.85'
+        EC2_HOST = "${params.WEBSERVER2_PUBLIC_IP}"
         EC2_USER = 'ec2-user'
         CONTAINER_NAME = 'java-calculator-with-gui'
         REMOTE_ANSIBLE_DIR = '/home/ec2-user/java-calculator-with-gui/ansible'
@@ -35,23 +40,35 @@ pipeline {
         stage('Validate parameters') {
             steps {
                 script {
-
-                    def isPrivateIpv4 = { String address ->
+                    def ipv4Octets = { String address ->
                         def octets = address.split(/\./, -1)
 
                         if (octets.length != 4 || octets.any { !(it ==~ /\d{1,3}/) }) {
-                            return false
+                            return null
                         }
 
                         def values = octets.collect { it.toInteger() }
 
                         if (values.any { it < 0 || it > 255 }) {
+                            return null
+                        }
+
+                        return values
+                    }
+
+                    def isPrivateIpv4 = { String address ->
+                        def values = ipv4Octets(address)
+                        if (values == null) {
                             return false
                         }
 
                         return values[0] == 10 ||
                                (values[0] == 172 && values[1] >= 16 && values[1] <= 31) ||
                                (values[0] == 192 && values[1] == 168)
+                    }
+
+                    if (ipv4Octets(params.WEBSERVER2_PUBLIC_IP.trim()) == null) {
+                        error('WEBSERVER2_PUBLIC_IP must be a valid IPv4 address.')
                     }
 
                     if (!isPrivateIpv4(params.WEBSERVER3_PRIVATE_IP.trim())) {
