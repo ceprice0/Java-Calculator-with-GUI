@@ -145,6 +145,82 @@ The NodePort Service is also available for cluster-node access, but port
 forwarding is the reliable local-development path. Use only a cluster you are
 authorized to manage.
 
+## Monitor Kubernetes with Grafana
+
+Install Helm, then add the Prometheus community chart repository:
+
+```powershell
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+```
+
+Install Prometheus, Grafana, and Kubernetes metrics exporters into the local
+cluster:
+
+```powershell
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack `
+  --namespace monitoring `
+  --create-namespace `
+  --values .\kubernetes\monitoring-values.yaml `
+  --wait --timeout 10m
+kubectl get pods -n monitoring
+```
+
+The local values disable Alertmanager and the optional Prometheus Operator
+admission webhook. They also pin Grafana to a standard image tag because the
+Docker Desktop cluster had image-pull failures with the chart's default
+distroless image. This is a local learning setup, not a production security
+configuration.
+
+Retrieve the generated Grafana password in PowerShell (username: `admin`):
+
+```powershell
+$encoded = kubectl get secret monitoring-grafana -n monitoring -o jsonpath="{.data.admin-password}"
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
+```
+
+Forward Grafana to localhost, keeping this command running:
+
+```powershell
+kubectl port-forward -n monitoring service/monitoring-grafana 3001:80
+```
+
+Open `http://localhost:3001`, sign in, and use the preloaded Kubernetes
+dashboards to inspect cluster and Pod health/resource metrics. The calculator
+is monitored as a Kubernetes workload; this setup does not collect
+calculator-specific request or latency metrics.
+
+To add the custom calculator dashboard, select **Dashboards → New → Import**,
+upload `kubernetes/calculator-dashboard.json`, and select the Prometheus data
+source if prompted. The dashboard shows calculator Pod CPU and memory usage,
+the number of ready calculator Pods, restarts, response rate by HTTP status,
+and HTTP errors during the last hour. Use the `default` namespace and a recent
+time range to view the running workload.
+
+### Calculator API metrics and alerts
+
+The API exposes Prometheus counters at `/metrics` for HTTP responses and error
+responses, grouped by status code. The `ServiceMonitor` scrapes these metrics;
+the `PrometheusRule` adds alerts when calculator replicas are unavailable or
+the API returns HTTP errors. After installing or upgrading the monitoring
+chart, apply the monitor and alert rules:
+
+```powershell
+helm upgrade --install monitoring prometheus-community/kube-prometheus-stack `
+  --namespace monitoring `
+  --create-namespace `
+  --values .\kubernetes\monitoring-values.yaml `
+  --wait --timeout 10m
+kubectl apply -f .\kubernetes\calculator-monitoring.yaml
+```
+
+Rebuild and deploy the calculator image containing `/metrics` before expecting
+application metrics. To test error tracking, send a division-by-zero request;
+it returns HTTP 422 and increments the error counter. The error alert can then
+be viewed in Grafana's **Alerting → Alert rules** after Prometheus evaluates
+the rule. These rules display alerts in the monitoring UI; external
+notifications are not configured.
+
 ## CI pipeline (Jenkins)
 
 The `Jenkinsfile` defines these stages: Checkout -> Build -> Unit Tests ->

@@ -2,6 +2,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: calculator-service
+  labels:
+    app: calculator-api
 spec:
   type: NodePort
   selector:

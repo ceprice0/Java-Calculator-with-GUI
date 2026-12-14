@@ -10,7 +10,7 @@ pipeline {
     parameters {
         string(
             name: 'WEBSERVER2_PUBLIC_IP',
-            defaultValue: '13.48.148.84',
+            defaultValue: '56.228.23.116',
             description: 'Current public IPv4 address of webserver2'
         )
         string(

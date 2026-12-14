@@ -1,0 +1,21 @@
+alertmanager:
+  enabled: false
+
+grafana:
+  image:
+    distroless: false
+    tag: "12.3.1"
+
+prometheus:
+  prometheusSpec:
+    retention: 24h
+    serviceMonitorNamespaceSelector: {}
+    ruleNamespaceSelector: {}
+
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+    patch:
+      enabled: false
+  tls:
+    enabled: false

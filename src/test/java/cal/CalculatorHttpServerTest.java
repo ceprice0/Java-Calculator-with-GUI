@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CalculatorHttpServerTest {
 
@@ -54,6 +55,32 @@ class CalculatorHttpServerTest {
 
         assertEquals(422, response.statusCode());
         assertEquals("{\"error\":\"Cannot divide by zero\"}", response.body());
+    }
+
+    @Test
+    void metricsEndpointCountsCalculationErrors() throws IOException, InterruptedException {
+        long errorsBefore = metricValue(get("/metrics").body(),
+                "calculator_http_errors_total{status=\"422\"}");
+
+        HttpResponse<String> errorResponse = get("/calculate?a=6&op=%2F&b=0");
+        HttpResponse<String> metricsResponse = get("/metrics");
+
+        assertEquals(422, errorResponse.statusCode());
+        assertEquals("text/plain; version=0.0.4; charset=utf-8",
+                metricsResponse.headers().firstValue("Content-Type").orElse(""));
+        assertEquals(errorsBefore + 1, metricValue(metricsResponse.body(),
+                "calculator_http_errors_total{status=\"422\"}"));
+        assertTrue(metricsResponse.body().contains(
+                "calculator_http_responses_total{status=\"422\"}"));
+    }
+
+    private long metricValue(String metrics, String sampleName) {
+        return metrics.lines()
+                .filter(line -> line.startsWith(sampleName + " "))
+                .map(line -> line.substring(sampleName.length() + 1))
+                .mapToLong(Long::parseLong)
+                .findFirst()
+                .orElse(0);
     }
 
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {

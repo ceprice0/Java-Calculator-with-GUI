@@ -1,0 +1,45 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: calculator-api
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - default
+  selector:
+    matchLabels:
+      app: calculator-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: calculator-api-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: calculator-api
+      rules:
+        - alert: CalculatorApiReplicasUnavailable
+          expr: kube_deployment_spec_replicas{namespace="default",deployment="calculator-api"} > kube_deployment_status_replicas_available{namespace="default",deployment="calculator-api"}
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: Calculator API has unavailable replicas
+            description: Fewer calculator-api replicas are ready than desired for at least 2 minutes.
+        - alert: CalculatorApiHttpErrors
+          expr: sum(increase(calculator_http_errors_total{namespace="default"}[5m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: Calculator API returned HTTP errors
+            description: One or more calculator API responses were errors during the last 5 minutes.

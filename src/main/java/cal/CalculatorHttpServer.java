@@ -11,12 +11,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.LongAdder;
 
 public final class CalculatorHttpServer {
 
     private static final int DEFAULT_PORT = 8080;
     private static final CalculatorEngine ENGINE = new CalculatorEngine();
     private static final Set<String> CALCULATION_PARAMETERS = Set.of("a", "op", "b");
+    private static final ConcurrentMap<Integer, LongAdder> RESPONSE_COUNTS = new ConcurrentHashMap<>();
+    private static final ConcurrentMap<Integer, LongAdder> ERROR_COUNTS = new ConcurrentHashMap<>();
 
     private CalculatorHttpServer() {
     }
@@ -39,7 +45,52 @@ public final class CalculatorHttpServer {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/health", CalculatorHttpServer::handleHealth);
         server.createContext("/calculate", CalculatorHttpServer::handleCalculation);
+        server.createContext("/metrics", CalculatorHttpServer::handleMetrics);
         return server;
+    }
+
+    private static void handleMetrics(HttpExchange exchange) throws IOException {
+        if (!"GET".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET");
+            sendJson(exchange, 405, "{\"error\":\"Only GET is supported\"}");
+            return;
+        }
+        if (!"/metrics".equals(exchange.getRequestURI().getPath())) {
+            sendJson(exchange, 404, "{\"error\":\"Not found\"}");
+            return;
+        }
+
+        String body = formatMetrics();
+        byte[] response = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set(
+                "Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+        exchange.getResponseHeaders().set("Cache-Control", "no-store");
+        exchange.sendResponseHeaders(200, response.length);
+        try (OutputStream output = exchange.getResponseBody()) {
+            output.write(response);
+        }
+    }
+
+    private static String formatMetrics() {
+        StringBuilder body = new StringBuilder()
+                .append("# HELP calculator_http_responses_total Total HTTP responses by status code.\n")
+                .append("# TYPE calculator_http_responses_total counter\n");
+        appendCounters(body, "calculator_http_responses_total", RESPONSE_COUNTS);
+        body.append("# HELP calculator_http_errors_total Total HTTP error responses by status code.\n")
+                .append("# TYPE calculator_http_errors_total counter\n");
+        appendCounters(body, "calculator_http_errors_total", ERROR_COUNTS);
+        return body.toString();
+    }
+
+    private static void appendCounters(
+            StringBuilder body, String metricName, ConcurrentMap<Integer, LongAdder> counters) {
+        new TreeMap<>(counters).forEach((status, count) ->
+                body.append(metricName)
+                        .append("{status=\"")
+                        .append(status)
+                        .append("\"} ")
+                        .append(count.sum())
+                        .append('\n'));
     }
 
     private static void handleHealth(HttpExchange exchange) throws IOException {
@@ -134,6 +185,10 @@ public final class CalculatorHttpServer {
     }
 
     private static void sendJson(HttpExchange exchange, int status, String body) throws IOException {
+        RESPONSE_COUNTS.computeIfAbsent(status, ignored -> new LongAdder()).increment();
+        if (status >= 400) {
+            ERROR_COUNTS.computeIfAbsent(status, ignored -> new LongAdder()).increment();
+        }
         byte[] response = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
